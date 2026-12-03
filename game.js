@@ -59,7 +59,7 @@ function best7(cs) {
 function handName(s) { return (s[0] === 8 && s[1] === 14) ? '皇家同花顺' : HAND_NAMES[s[0]]; }
 
 function mkPlayer(name) {
-  return { name, chips: START, hand: [], folded: false, allIn: false, bet: 0, totalBet: 0, acted: false, inHand: false, shown: false, won: 0, desc: '' };
+  return { name, chips: START, ready: false, hand: [], folded: false, allIn: false, bet: 0, totalBet: 0, acted: false, inHand: false, shown: false, won: 0, desc: '' };
 }
 
 function createGame(hostName) {
@@ -78,12 +78,31 @@ function createGame(hostName) {
     }
     return -1;
   }
-  function pay(p, a) { p.chips -= a; p.bet += a; p.totalBet += a; if (p.chips === 0) p.allIn = true; }
+  function pay(p, a) { const paid = Math.max(0, Math.min(Math.floor(Number(a) || 0), p.chips)); p.chips -= paid; p.bet += paid; p.totalBet += paid; if (p.chips === 0) p.allIn = true; }
 
   function addPlayer(name) {
     if (S.players.length >= MAXP) return false;
     S.players.push(mkPlayer(name));
     log(`${name} 加入了牌桌`);
+    return true;
+  }
+
+  function setReady(name, ready) {
+    if (S.phase !== 'lobby') return false;
+    const p = S.players.find(x => x.name === name);
+    if (!p) return false;
+    p.ready = !!ready;
+    log(`${name}${p.ready ? ' 已准备' : ' 取消准备'}`);
+    return true;
+  }
+
+  function removePlayer(name) {
+    if (!['lobby', 'showdown', 'over'].includes(S.phase)) return false;
+    const i = S.players.findIndex(x => x.name === name);
+    if (i < 0) return false;
+    S.players.splice(i, 1);
+    if (S.host === name) S.host = S.players[0] ? S.players[0].name : '';
+    log(`${name} 因未及时准备离开了房间`);
     return true;
   }
 
@@ -141,30 +160,58 @@ function createGame(hostName) {
 
   function settle(reveal) {
     const ps = S.players;
-    const rem = ps.map(p => p.totalBet);
     if (reveal) {
       ps.forEach(p => {
         if (p.inHand && !p.folded) { p.score = best7([...p.hand, ...S.board]); p.desc = handName(p.score); p.shown = true; }
       });
     }
+
+    // Build side pots by contribution tiers. Folded players contribute chips,
+    // but are never eligible to win a pot.
+    const levels = [...new Set(ps.map(p => p.totalBet).filter(x => x > 0))].sort((a, b) => a - b);
     const won = {};
-    while (rem.some(x => x > 0)) {
-      const liveIdx = ps.map((p, i) => (p.inHand && !p.folded && rem[i] > 0) ? i : -1).filter(i => i >= 0);
-      if (!liveIdx.length) { rem.forEach((x, i) => { if (x > 0) { ps[i].chips += x; rem[i] = 0; } }); break; }
-      const m = Math.min(...liveIdx.map(i => rem[i]));
-      let pot = 0;
-      rem.forEach((x, i) => { const t = Math.min(x, m); pot += t; rem[i] -= t; });
-      let winners = [liveIdx[0]];
-      if (reveal && liveIdx.length > 1) {
-        let bs = null; winners = [];
-        liveIdx.forEach(i => {
-          const c = bs ? cmp(ps[i].score, bs) : 1;
-          if (c > 0) { bs = ps[i].score; winners = [i]; } else if (c === 0) winners.push(i);
+    let previous = 0;
+    for (const level of levels) {
+      const delta = level - previous;
+      const contributors = ps.map((p, i) => ({ p, i })).filter(x => x.p.totalBet >= level);
+      const pot = delta * contributors.length;
+      const eligible = contributors.filter(x => x.p.inHand && !x.p.folded);
+      previous = level;
+      if (pot <= 0) continue;
+
+      // A tier with no eligible player is an unmatched excess contribution.
+      // Return it to its contributor rather than awarding chips to a folded player.
+      if (!eligible.length) {
+        // Defensive fallback for an impossible/inconsistent betting state:
+        // return a single unmatched contribution, otherwise award the orphaned
+        // layer to the sole remaining live player.
+        if (contributors.length === 1) {
+          const { p, i } = contributors[0]; p.chips += delta;
+          won[i] = (won[i] || 0) + delta;
+        } else {
+          const survivor = ps.findIndex(p => p.inHand && !p.folded);
+          if (survivor >= 0) { ps[survivor].chips += pot; won[survivor] = (won[survivor] || 0) + pot; }
+        }
+        continue;
+      }
+
+      let winners = [eligible[0].i];
+      if (reveal && eligible.length > 1) {
+        let best = null; winners = [];
+        eligible.forEach(({ p, i }) => {
+          const c = best ? cmp(p.score, best) : 1;
+          if (c > 0) { best = p.score; winners = [i]; }
+          else if (c === 0) winners.push(i);
         });
       }
-      const share = Math.floor(pot / winners.length), rest = pot - share * winners.length;
-      winners.forEach((i, k) => { const g = share + (k === 0 ? rest : 0); ps[i].chips += g; won[i] = (won[i] || 0) + g; });
+      const share = Math.floor(pot / winners.length), remainder = pot % winners.length;
+      winners.forEach((i, k) => {
+        const amount = share + (k === 0 ? remainder : 0);
+        ps[i].chips += amount;
+        won[i] = (won[i] || 0) + amount;
+      });
     }
+
     S.result = Object.keys(won).map(i => {
       const p = ps[i]; p.won = won[i];
       return `${p.name} 赢得 ${won[i]}${reveal ? `（${p.desc}）` : ''}`;
@@ -204,7 +251,7 @@ function createGame(hostName) {
     return true;
   }
 
-  function startGame() { if (S.phase === 'lobby' && S.players.length >= 2) { startHand(); return true; } return false; }
+  function startGame() { if (S.phase === 'lobby' && S.players.length >= 2 && S.players.every(p => p.ready)) { startHand(); return true; } return false; }
   function nextHand() { if (S.phase === 'showdown') { startHand(); return true; } return false; }
   function restartAll() {
     if (S.phase !== 'over') return false;
@@ -226,7 +273,7 @@ function createGame(hostName) {
     return v;
   }
 
-  return { S, addPlayer, startGame, nextHand, restartAll, applyAction, viewFor, indexOf: n => S.players.findIndex(p => p.name === n) };
+  return { S, addPlayer, setReady, removePlayer, startGame, nextHand, restartAll, applyAction, viewFor, indexOf: n => S.players.findIndex(p => p.name === n) };
 }
 
 module.exports = { createGame, best7, handName, START, BB, SB, MAXP };

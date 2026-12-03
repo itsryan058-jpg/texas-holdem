@@ -63,6 +63,10 @@ button.danger{color:var(--danger);border-color:var(--danger)}
 .logbox{max-height:150px;overflow:auto;font-size:13px;color:var(--muted)}
 .logbox div{padding:1px 0}
 .result div{padding:2px 0}
+.chatbox{max-height:130px;overflow:auto;font-size:13px;margin:8px 0;color:var(--muted)}
+.chatline{padding:2px 0;overflow-wrap:anywhere}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.quick button{font-size:13px;padding:6px 9px}
 </style>
 </head>
 <body>
@@ -103,6 +107,7 @@ button.danger{color:var(--danger);border-color:var(--danger)}
   <div class="panel result hidden" id="result"></div>
   <div class="panel" id="actions"></div>
   <div class="panel hidden" id="hostbar"></div>
+  <div class="panel" id="chatPanel"><b>牌桌聊天</b><div class="chatbox" id="chatbox"></div><div class="quick" id="quickReplies"></div><div class="row"><input id="chatInput" type="text" maxlength="15" placeholder="说点什么（最多15字）" style="flex:1;min-width:0"><button class="primary" onclick="sendChat()">发送</button></div></div>
   <div class="panel"><div class="logbox" id="log"></div></div>
 </div>
 
@@ -118,7 +123,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cRank=c=>c%13+2, cSuit=c=>Math.floor(c/13);
 
-let ws=null, creds=null, joined=false, S=null, left=0, leftAt=0, raiseTo=0, lastSig='', retry=null;
+let ws=null, creds=null, joined=false, S=null, left=0, leftAt=0, raiseTo=0, lastSig='', retry=null, chatItems=[];
+const QUICK=['快点啊，等花儿都谢了','这牌能打吗？','别磨叽，行动！','All in 见真章！','运气也是实力的一部分','你倒是跟啊','这把稳了（大概）','别眨眼，精彩来了'];
 
 /* ---------- 牌型（仅用于显示“你的牌型”，结算在服务器） ---------- */
 function eval5(cs){
@@ -172,11 +178,14 @@ function connect(first){
       else{$('err').textContent=m.msg;creds=null;mine.close()}
     }else if(m.t==='joined'){
       joined=true;
+      chatItems=[]; renderChat();
       $('err').textContent='';
       $('entry').classList.add('hidden');$('game').classList.remove('hidden');
     }else if(m.t==='state'){
-      S=m.s;left=m.left;leftAt=Date.now();
+      S=m.s;left=m.left;leftAt=Date.now();window.readyLeft=m.readyLeft;window.autoStartLeft=m.autoStartLeft;
       render();
+    }else if(m.t==='chat'){
+      chatItems.push({name:m.name,text:m.text}); if(chatItems.length>50)chatItems.shift(); renderChat();
     }
   };
   mine.onclose=()=>{
@@ -207,6 +216,7 @@ function enter(mode){
   connect(true);
 }
 function leave(msg){
+  if(ws&&ws.readyState===1)send({t:'leave'});
   creds=null;joined=false;S=null;lastSig='';
   clearTimeout(retry);
   if(ws){const old=ws;ws=null;old.close()}
@@ -230,6 +240,9 @@ function setRaise(kind){
   to=Math.max(minTo,Math.min(maxTo,to));
   raiseTo=to;$('rin').value=to;
 }
+function toggleReady(ready){send({t:'ready',ready});}
+function sendChat(text){const input=$('chatInput');const value=String(text===undefined?input.value:text).trim().slice(0,15);if(!value)return;send({t:'chat',text:value});if(input)input.value='';}
+function renderChat(){const box=$('chatbox');if(box){box.innerHTML=chatItems.map(x=>`<div class="chatline"><b>${esc(x.name)}：</b>${esc(x.text)}</div>`).join('');box.scrollTop=box.scrollHeight;}}
 function act(type){
   let amount=0;
   if(type==='raise'){
@@ -301,6 +314,8 @@ function render(){
 
   renderActions(me,mi);
   renderHostbar(isHost);
+  $('quickReplies').innerHTML=QUICK.map(q=>`<button onclick="sendChat('${q.replace(/'/g, '')}')">${esc(q)}</button>`).join('');
+  renderChat();
   $('log').innerHTML=S.log.slice().reverse().map(l=>`<div>${esc(l)}</div>`).join('');
   tickCd();
 }
@@ -313,11 +328,11 @@ function myHandLine(me){
 }
 
 function renderActions(me,mi){
-  const sig=[S.phase,S.turn,S.turnId,me?me.chips:-1,S.currentBet,S.board.length].join('|');
+  const sig=[S.phase,S.turn,S.turnId,me?me.chips:-1,S.currentBet,S.board.length,me?me.ready:'',S.players.map(p=>p.ready?1:0).join(''),S.players.length,window.readyLeft||0,window.autoStartLeft||0].join('|');
   if(sig===lastSig)return;
   lastSig=sig;
   const el=$('actions');
-  if(S.phase==='lobby'){el.innerHTML='<span class="note">等待房主开始游戏。把房间号发给朋友，他们就能加入。</span>';return}
+  if(S.phase==='lobby'){const ready=me&&me.ready;const count=S.players.filter(p=>p.ready).length;const countdown=window.readyLeft?`最后一位未准备玩家将在 ${window.readyLeft} 秒后被移出房间。`:'';const auto=window.autoStartLeft?`全员已准备，${window.autoStartLeft} 秒后自动开始。`:'';el.innerHTML=`<div class="row"><button class="${ready?'':'primary'}" onclick="toggleReady(${!ready})">${ready?'取消准备':'准备'}</button><b>${count}/${S.players.length} 人已准备</b></div><div class="note" style="margin-top:8px">${countdown||auto||'所有玩家准备后，房主可手动开始，或系统将在5秒后自动开始。'}</div>`;return}
   if(S.phase!=='playing'){el.innerHTML='';return}
   if(!me||S.turn!==mi){
     raiseTo=0;
@@ -353,7 +368,7 @@ function renderHostbar(isHost){
   const n=S.players.length;
   let h='';
   if(S.phase==='lobby'){
-    if(isHost)h=`<div class="row"><button class="primary" onclick="startGame()" ${n<2?'disabled':''}>开始游戏（${n} 人）</button><span class="note">至少 2 人。把房间号 ${esc(creds.room)} 发给朋友。</span></div>`;
+    if(isHost)h=`<div class="row"><button class="primary" onclick="startGame()" ${n<2||!S.players.every(p=>p.ready)?'disabled':''}>手动开始游戏（${n} 人）</button><span class="note">所有玩家准备后即可开始。</span></div>`;
   }else if(S.phase==='showdown'){
     h=isHost?'<button class="primary" onclick="nextHand()">下一局</button>':'<span class="note">等待房主开始下一局…</span>';
   }else if(S.phase==='over'){
