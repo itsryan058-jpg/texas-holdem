@@ -59,7 +59,7 @@ function best7(cs) {
 function handName(s) { return (s[0] === 8 && s[1] === 14) ? '皇家同花顺' : HAND_NAMES[s[0]]; }
 
 function mkPlayer(name) {
-  return { name, chips: START, ready: false, hand: [], folded: false, allIn: false, bet: 0, totalBet: 0, acted: false, inHand: false, shown: false, won: 0, desc: '' };
+  return { name, chips: START, hand: [], folded: false, allIn: false, bet: 0, totalBet: 0, acted: false, inHand: false, shown: false, won: 0, desc: '' };
 }
 
 function createGame(hostName) {
@@ -87,22 +87,13 @@ function createGame(hostName) {
     return true;
   }
 
-  function setReady(name, ready) {
-    if (S.phase !== 'lobby') return false;
-    const p = S.players.find(x => x.name === name);
-    if (!p) return false;
-    p.ready = !!ready;
-    log(`${name}${p.ready ? ' 已准备' : ' 取消准备'}`);
-    return true;
-  }
-
   function removePlayer(name) {
     if (!['lobby', 'showdown', 'over'].includes(S.phase)) return false;
-    const i = S.players.findIndex(x => x.name === name);
+    const i = S.players.findIndex(p => p.name === name);
     if (i < 0) return false;
     S.players.splice(i, 1);
     if (S.host === name) S.host = S.players[0] ? S.players[0].name : '';
-    log(`${name} 因未及时准备离开了房间`);
+    log(`${name} 离开了牌桌`);
     return true;
   }
 
@@ -251,7 +242,7 @@ function createGame(hostName) {
     return true;
   }
 
-  function startGame() { if (S.phase === 'lobby' && S.players.length >= 2 && S.players.every(p => p.ready)) { startHand(); return true; } return false; }
+  function startGame() { if (S.phase === 'lobby' && S.players.length >= 2) { startHand(); return true; } return false; }
   function nextHand() { if (S.phase === 'showdown') { startHand(); return true; } return false; }
   function restartAll() {
     if (S.phase !== 'over') return false;
@@ -273,7 +264,7 @@ function createGame(hostName) {
     return v;
   }
 
-  return { S, addPlayer, setReady, removePlayer, startGame, nextHand, restartAll, applyAction, viewFor, indexOf: n => S.players.findIndex(p => p.name === n) };
+  return { S, addPlayer, removePlayer, startGame, nextHand, restartAll, applyAction, viewFor, indexOf: n => S.players.findIndex(p => p.name === n) };
 }
 
 module.exports = { createGame, best7, handName, START, BB, SB, MAXP };

@@ -16,14 +16,10 @@ test('hand evaluator recognizes the wheel straight', () => {
   assert.equal(score[1], 5);
 });
 
-test('game cannot start until every player is ready', () => {
+test('host can start a game with at least two players without a ready phase', () => {
   const g = createGame('A');
   assert.equal(g.addPlayer('A'), true);
   assert.equal(g.addPlayer('B'), true);
-  assert.equal(g.startGame(), false);
-  g.setReady('A', true);
-  assert.equal(g.startGame(), false);
-  g.setReady('B', true);
   assert.equal(g.startGame(), true);
   assert.equal(g.S.phase, 'playing');
 });
@@ -34,7 +30,6 @@ test('all-in side-pot runout preserves the total chip count', () => {
   g.S.players[0].chips = 50;
   g.S.players[1].chips = 100;
   g.S.players[2].chips = 1000;
-  for (const p of g.S.players) g.setReady(p.name, true);
   assert.equal(g.startGame(), true);
   let guard = 0;
   while (g.S.phase === 'playing' && guard++ < 100) {
@@ -54,7 +49,6 @@ test('short stacks cannot pay more than their remaining chips for blinds', () =>
   g.addPlayer('A'); g.addPlayer('B');
   g.S.players[0].chips = 5;
   g.S.players[1].chips = 100;
-  g.setReady('A', true); g.setReady('B', true);
   g.startGame();
   assert.ok(g.S.players.every(p => p.chips >= 0));
   assert.ok(g.S.players.every(p => p.totalBet <= (p.name === 'A' ? 5 : 100)));

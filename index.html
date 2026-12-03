@@ -182,10 +182,11 @@ function connect(first){
       $('err').textContent='';
       $('entry').classList.add('hidden');$('game').classList.remove('hidden');
     }else if(m.t==='state'){
-      S=m.s;left=m.left;leftAt=Date.now();window.readyLeft=m.readyLeft;window.autoStartLeft=m.autoStartLeft;
+      S=m.s;left=m.left;leftAt=Date.now();
+      if(Array.isArray(m.chatHistory)) mergeChatHistory(m.chatHistory);
       render();
     }else if(m.t==='chat'){
-      chatItems.push({name:m.name,text:m.text}); if(chatItems.length>50)chatItems.shift(); renderChat();
+      addChatItem(m);
     }
   };
   mine.onclose=()=>{
@@ -240,8 +241,21 @@ function setRaise(kind){
   to=Math.max(minTo,Math.min(maxTo,to));
   raiseTo=to;$('rin').value=to;
 }
-function toggleReady(ready){send({t:'ready',ready});}
-function sendChat(text){const input=$('chatInput');const value=String(text===undefined?input.value:text).trim().slice(0,15);if(!value)return;send({t:'chat',text:value});if(input)input.value='';}
+function addChatItem(item){
+  if(item.id && chatItems.some(x=>x.id===item.id))return;
+  chatItems.push({id:item.id||`${item.at||Date.now()}-${item.name}-${item.text}`,name:item.name,text:item.text,at:item.at||Date.now()});
+  if(chatItems.length>50)chatItems=chatItems.slice(-50);
+  renderChat();
+}
+function mergeChatHistory(items){items.forEach(addChatItem);}
+function sendChat(text){
+  const input=$('chatInput');
+  const value=String(text===undefined?input.value:text).trim();
+  if(!value)return;
+  if(!ws||ws.readyState!==1){$('conn').classList.remove('hidden');return;}
+  send({t:'chat',text:Array.from(value).slice(0,15).join('')});
+  if(input)input.value='';
+}
 function renderChat(){const box=$('chatbox');if(box){box.innerHTML=chatItems.map(x=>`<div class="chatline"><b>${esc(x.name)}：</b>${esc(x.text)}</div>`).join('');box.scrollTop=box.scrollHeight;}}
 function act(type){
   let amount=0;
@@ -328,11 +342,11 @@ function myHandLine(me){
 }
 
 function renderActions(me,mi){
-  const sig=[S.phase,S.turn,S.turnId,me?me.chips:-1,S.currentBet,S.board.length,me?me.ready:'',S.players.map(p=>p.ready?1:0).join(''),S.players.length,window.readyLeft||0,window.autoStartLeft||0].join('|');
+  const sig=[S.phase,S.turn,S.turnId,me?me.chips:-1,S.currentBet,S.board.length,S.players.length].join('|');
   if(sig===lastSig)return;
   lastSig=sig;
   const el=$('actions');
-  if(S.phase==='lobby'){const ready=me&&me.ready;const count=S.players.filter(p=>p.ready).length;const countdown=window.readyLeft?`最后一位未准备玩家将在 ${window.readyLeft} 秒后被移出房间。`:'';const auto=window.autoStartLeft?`全员已准备，${window.autoStartLeft} 秒后自动开始。`:'';el.innerHTML=`<div class="row"><button class="${ready?'':'primary'}" onclick="toggleReady(${!ready})">${ready?'取消准备':'准备'}</button><b>${count}/${S.players.length} 人已准备</b></div><div class="note" style="margin-top:8px">${countdown||auto||'所有玩家准备后，房主可手动开始，或系统将在5秒后自动开始。'}</div>`;return}
+  if(S.phase==='lobby'){el.innerHTML=`<div class="note">等待房主开始游戏。</div>`;return}
   if(S.phase!=='playing'){el.innerHTML='';return}
   if(!me||S.turn!==mi){
     raiseTo=0;
@@ -368,7 +382,7 @@ function renderHostbar(isHost){
   const n=S.players.length;
   let h='';
   if(S.phase==='lobby'){
-    if(isHost)h=`<div class="row"><button class="primary" onclick="startGame()" ${n<2||!S.players.every(p=>p.ready)?'disabled':''}>手动开始游戏（${n} 人）</button><span class="note">所有玩家准备后即可开始。</span></div>`;
+    if(isHost)h=`<div class="row"><button class="primary" onclick="startGame()" ${n<2?'disabled':''}>开始游戏（${n} 人）</button><span class="note">至少 2 人。把房间号 ${esc(creds.room)} 发给朋友。</span></div>`;
   }else if(S.phase==='showdown'){
     h=isHost?'<button class="primary" onclick="nextHand()">下一局</button>':'<span class="note">等待房主开始下一局…</span>';
   }else if(S.phase==='over'){
