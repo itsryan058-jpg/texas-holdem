@@ -107,7 +107,7 @@ button.danger{color:var(--danger);border-color:var(--danger)}
   <div class="panel result hidden" id="result"></div>
   <div class="panel" id="actions"></div>
   <div class="panel hidden" id="hostbar"></div>
-  <div class="panel" id="chatPanel"><b>牌桌聊天</b><div class="chatbox" id="chatbox"></div><div class="quick" id="quickReplies"></div><div class="row"><input id="chatInput" type="text" maxlength="15" placeholder="说点什么（最多15字）" style="flex:1;min-width:0"><button class="primary" onclick="sendChat()">发送</button></div></div>
+  <div class="panel" id="chatPanel"><div class="row" style="justify-content:space-between"><b>牌桌聊天（所有玩家均可发言）</b><span class="note" id="chatStatus">连接中…</span></div><div class="chatbox" id="chatbox"></div><div class="quick" id="quickReplies"></div><div class="row"><input id="chatInput" type="text" maxlength="15" placeholder="说点什么（最多15字）" style="flex:1;min-width:0"><button class="primary" onclick="sendChat()">发送</button></div></div>
   <div class="panel"><div class="logbox" id="log"></div></div>
 </div>
 
@@ -178,11 +178,13 @@ function connect(first){
       else{$('err').textContent=m.msg;creds=null;mine.close()}
     }else if(m.t==='joined'){
       joined=true;
+      $('chatStatus').textContent='已连接';
       chatItems=[]; renderChat();
       $('err').textContent='';
       $('entry').classList.add('hidden');$('game').classList.remove('hidden');
     }else if(m.t==='state'){
       S=m.s;left=m.left;leftAt=Date.now();
+      if($('chatStatus')) $('chatStatus').textContent='所有玩家均可发言';
       if(Array.isArray(m.chatHistory)) mergeChatHistory(m.chatHistory);
       render();
     }else if(m.t==='chat'){
@@ -192,6 +194,7 @@ function connect(first){
   mine.onclose=()=>{
     if(!creds||mine!==ws)return;
     if(joined){
+      if($('chatStatus')) $('chatStatus').textContent='连接中断，正在重连…';
       $('conn').classList.remove('hidden');
       retry=setTimeout(()=>connect(false),1500);
     }else{
@@ -252,7 +255,7 @@ function sendChat(text){
   const input=$('chatInput');
   const value=String(text===undefined?input.value:text).trim();
   if(!value)return;
-  if(!ws||ws.readyState!==1){$('conn').classList.remove('hidden');return;}
+  if(!joined||!ws||ws.readyState!==1){$('conn').classList.remove('hidden');if($('chatStatus'))$('chatStatus').textContent='尚未连接，暂时无法发送';return;}
   send({t:'chat',text:Array.from(value).slice(0,15).join('')});
   if(input)input.value='';
 }

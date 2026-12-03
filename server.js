@@ -34,13 +34,19 @@ function broadcast(r) {
     send(ws, { t: 'state', s: r.game.viewFor(name, online), left, chatHistory: r.chatHistory });
   }
 }
-function broadcastChat(r, item) {
-  // Only send to the currently registered socket for each player in this room.
-  for (const [name, client] of r.clients) {
-    if (client && r.clients.get(name) === client && client.ctx && client.ctx.name === name && client.readyState === 1) {
+function broadcastChat(r, code, item) {
+  // Broadcast by room membership on the actual WebSocket connections rather
+  // than relying solely on the room's name->socket index. This also covers
+  // clients whose room index is being refreshed during a reconnect.
+  let delivered = 0;
+  for (const client of wss.clients) {
+    if (client && client.readyState === 1 && client.ctx && client.ctx.code === code) {
       send(client, { t: 'chat', ...item });
+      delivered++;
     }
   }
+  console.log(`[chat] room=${code} from=${item.name} delivered=${delivered}`);
+  return delivered;
 }
 function electHost(r) {
   if (r.clients.has(r.game.S.host)) return;
@@ -133,9 +139,12 @@ wss.on('connection', ws => {
       const text = Array.from(String(m.text || '').replace(/[\u0000-\u001f\u007f]/g, '').trim()).slice(0, 15).join('');
       if (text) {
         const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, text, at: Date.now() };
-        r.chatHistory.push(item); if (r.chatHistory.length > CHAT_HISTORY_LIMIT) r.chatHistory.shift();
-        broadcastChat(r, item);
-        broadcast(r); // Also sync the updated history through the regular room-state channel.
+        r.chatHistory.push(item);
+        if (r.chatHistory.length > CHAT_HISTORY_LIMIT) r.chatHistory.shift();
+        // Direct room-wide event for immediate display, plus a state/history
+        // sync as a reliable fallback for clients that briefly miss an event.
+        broadcastChat(r, ws.ctx.code, item);
+        broadcast(r);
       }
       return;
     }
