@@ -1,0 +1,232 @@
+'use strict';
+const crypto = require('crypto');
+
+const START = 1000, SB = 10, BB = 20, MAXP = 8;
+const HAND_NAMES = ['高牌', '一对', '两对', '三条', '顺子', '同花', '葫芦', '四条', '同花顺'];
+const cRank = c => c % 13 + 2;
+const cSuit = c => Math.floor(c / 13);
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function eval5(cs) {
+  const rs = cs.map(cRank).sort((a, b) => b - a);
+  const flush = cs.every(c => cSuit(c) === cSuit(cs[0]));
+  let sh = 0;
+  if (new Set(rs).size === 5) {
+    if (rs[0] - rs[4] === 4) sh = rs[0];
+    else if (rs[0] === 14 && rs[1] === 5 && rs[2] === 4 && rs[3] === 3 && rs[4] === 2) sh = 5;
+  }
+  const cnt = {};
+  rs.forEach(r => cnt[r] = (cnt[r] || 0) + 1);
+  const g = Object.entries(cnt).map(([r, n]) => [n, +r]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  const ks = g.map(x => x[1]);
+  if (sh && flush) return [8, sh];
+  if (g[0][0] === 4) return [7, ...ks];
+  if (g[0][0] === 3 && g[1][0] === 2) return [6, ...ks];
+  if (flush) return [5, ...rs];
+  if (sh) return [4, sh];
+  if (g[0][0] === 3) return [3, ...ks];
+  if (g[0][0] === 2 && g[1][0] === 2) return [2, ...ks];
+  if (g[0][0] === 2) return [1, ...ks];
+  return [0, ...rs];
+}
+function cmp(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] || 0) - (b[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+function best7(cs) {
+  let best = null;
+  const n = cs.length;
+  (function rec(st, pick) {
+    if (pick.length === 5) {
+      const s = eval5(pick.map(i => cs[i]));
+      if (!best || cmp(s, best) > 0) best = s;
+      return;
+    }
+    for (let i = st; i < n; i++) { pick.push(i); rec(i + 1, pick); pick.pop(); }
+  })(0, []);
+  return best;
+}
+function handName(s) { return (s[0] === 8 && s[1] === 14) ? '皇家同花顺' : HAND_NAMES[s[0]]; }
+
+function mkPlayer(name) {
+  return { name, chips: START, hand: [], folded: false, allIn: false, bet: 0, totalBet: 0, acted: false, inHand: false, shown: false, won: 0, desc: '' };
+}
+
+function createGame(hostName) {
+  const S = {
+    host: hostName, phase: 'lobby', handNo: 0, dealer: -1, sb: -1, bb: -1, turn: -1, turnId: 0,
+    stage: 'lobby', board: [], deck: [], currentBet: 0, minRaise: BB, players: [], log: [], result: [], winner: ''
+  };
+
+  const log = s => { S.log.push(s); if (S.log.length > 40) S.log.shift(); };
+  const canAct = p => p.inHand && !p.folded && !p.allIn;
+  function nextFrom(idx, pred) {
+    const ps = S.players, n = ps.length;
+    for (let k = 1; k <= n; k++) {
+      const i = ((idx + k) % n + n) % n;
+      if (pred(ps[i])) return i;
+    }
+    return -1;
+  }
+  function pay(p, a) { p.chips -= a; p.bet += a; p.totalBet += a; if (p.chips === 0) p.allIn = true; }
+
+  function addPlayer(name) {
+    if (S.players.length >= MAXP) return false;
+    S.players.push(mkPlayer(name));
+    log(`${name} 加入了牌桌`);
+    return true;
+  }
+
+  function startHand() {
+    const ps = S.players;
+    ps.forEach(p => Object.assign(p, { hand: [], folded: false, allIn: false, bet: 0, totalBet: 0, acted: false, shown: false, won: 0, desc: '', score: null, inHand: p.chips > 0 }));
+    const n = ps.filter(p => p.inHand).length;
+    S.result = [];
+    if (n < 2) {
+      S.phase = 'over'; S.turn = -1;
+      const w = ps.find(p => p.chips > 0);
+      S.winner = w ? w.name : '';
+      log(`游戏结束，${S.winner || '无人'} 获得全部筹码`);
+      return;
+    }
+    S.handNo++; S.phase = 'playing'; S.stage = 'preflop'; S.board = [];
+    S.deck = shuffle([...Array(52).keys()]);
+    S.dealer = nextFrom(S.dealer, p => p.inHand);
+    for (let r = 0; r < 2; r++) ps.forEach(p => { if (p.inHand) p.hand.push(S.deck.pop()); });
+    S.sb = n === 2 ? S.dealer : nextFrom(S.dealer, p => p.inHand);
+    S.bb = nextFrom(S.sb, p => p.inHand);
+    pay(ps[S.sb], SB); pay(ps[S.bb], BB);
+    S.currentBet = Math.max(ps[S.sb].bet, ps[S.bb].bet);
+    S.minRaise = BB;
+    log(`—— 第 ${S.handNo} 局开始，庄家 ${ps[S.dealer].name} ——`);
+    S.turn = S.bb;
+    proceed();
+  }
+
+  function roundDone() {
+    const act = S.players.filter(canAct);
+    if (act.length === 0) return true;
+    if (act.length === 1 && act[0].bet >= S.currentBet) return true;
+    return act.every(p => p.acted && p.bet === S.currentBet);
+  }
+  function proceed() {
+    const live = S.players.filter(p => p.inHand && !p.folded);
+    if (live.length === 1) { settle(false); return; }
+    if (roundDone()) { nextStage(); return; }
+    S.turn = nextFrom(S.turn, canAct); S.turnId++;
+  }
+  function nextStage() {
+    const ps = S.players;
+    ps.forEach(p => { p.bet = 0; p.acted = false; });
+    S.currentBet = 0; S.minRaise = BB;
+    const order = ['preflop', 'flop', 'turn', 'river'];
+    const i = order.indexOf(S.stage);
+    if (i === 3) { settle(true); return; }
+    S.stage = order[i + 1];
+    if (S.stage === 'flop') S.board.push(S.deck.pop(), S.deck.pop(), S.deck.pop());
+    else S.board.push(S.deck.pop());
+    if (ps.filter(canAct).length <= 1) { nextStage(); return; }
+    S.turn = nextFrom(S.dealer, canAct); S.turnId++;
+  }
+
+  function settle(reveal) {
+    const ps = S.players;
+    const rem = ps.map(p => p.totalBet);
+    if (reveal) {
+      ps.forEach(p => {
+        if (p.inHand && !p.folded) { p.score = best7([...p.hand, ...S.board]); p.desc = handName(p.score); p.shown = true; }
+      });
+    }
+    const won = {};
+    while (rem.some(x => x > 0)) {
+      const liveIdx = ps.map((p, i) => (p.inHand && !p.folded && rem[i] > 0) ? i : -1).filter(i => i >= 0);
+      if (!liveIdx.length) { rem.forEach((x, i) => { if (x > 0) { ps[i].chips += x; rem[i] = 0; } }); break; }
+      const m = Math.min(...liveIdx.map(i => rem[i]));
+      let pot = 0;
+      rem.forEach((x, i) => { const t = Math.min(x, m); pot += t; rem[i] -= t; });
+      let winners = [liveIdx[0]];
+      if (reveal && liveIdx.length > 1) {
+        let bs = null; winners = [];
+        liveIdx.forEach(i => {
+          const c = bs ? cmp(ps[i].score, bs) : 1;
+          if (c > 0) { bs = ps[i].score; winners = [i]; } else if (c === 0) winners.push(i);
+        });
+      }
+      const share = Math.floor(pot / winners.length), rest = pot - share * winners.length;
+      winners.forEach((i, k) => { const g = share + (k === 0 ? rest : 0); ps[i].chips += g; won[i] = (won[i] || 0) + g; });
+    }
+    S.result = Object.keys(won).map(i => {
+      const p = ps[i]; p.won = won[i];
+      return `${p.name} 赢得 ${won[i]}${reveal ? `（${p.desc}）` : ''}`;
+    });
+    S.result.forEach(l => log(l));
+    S.phase = 'showdown'; S.stage = 'showdown'; S.turn = -1; S.turnId++;
+  }
+
+  function applyAction(i, type, amount) {
+    const ps = S.players, p = ps[i];
+    if (!p || S.phase !== 'playing' || S.turn !== i) return false;
+    if (type === 'fold') {
+      p.folded = true; log(`${p.name} 弃牌`);
+    } else if (type === 'call') {
+      const need = Math.min(S.currentBet - p.bet, p.chips);
+      pay(p, need); p.acted = true;
+      log(need === 0 ? `${p.name} 过牌` : `${p.name} 跟注 ${need}${p.allIn ? '（全下）' : ''}`);
+    } else if (type === 'raise' || type === 'allin') {
+      const maxTo = p.bet + p.chips;
+      let to = type === 'allin' ? maxTo : Math.floor(Number(amount));
+      if (!(to > 0)) return false;
+      to = Math.min(to, maxTo);
+      if (type === 'raise' && to < maxTo && to < S.currentBet + S.minRaise) return false;
+      if (to <= S.currentBet) {
+        const need = Math.min(S.currentBet - p.bet, p.chips);
+        pay(p, need); p.acted = true;
+        log(need === 0 ? `${p.name} 过牌` : `${p.name} 跟注 ${need}${p.allIn ? '（全下）' : ''}`);
+      } else {
+        const diff = to - S.currentBet, first = S.currentBet === 0;
+        pay(p, to - p.bet);
+        if (diff >= S.minRaise) { S.minRaise = diff; ps.forEach((q, j) => { if (j !== i) q.acted = false; }); }
+        S.currentBet = to; p.acted = true;
+        log(`${p.name} ${first ? '下注' : '加注到'} ${to}${p.allIn ? '（全下）' : ''}`);
+      }
+    } else return false;
+    proceed();
+    return true;
+  }
+
+  function startGame() { if (S.phase === 'lobby' && S.players.length >= 2) { startHand(); return true; } return false; }
+  function nextHand() { if (S.phase === 'showdown') { startHand(); return true; } return false; }
+  function restartAll() {
+    if (S.phase !== 'over') return false;
+    S.players.forEach(p => { p.chips = START; });
+    startHand();
+    return true;
+  }
+
+  // 返回某位玩家可见的状态：别人的手牌（未摊牌时）、牌堆都不会下发
+  function viewFor(name, isOnline) {
+    const v = Object.assign({}, S, { deck: undefined, log: S.log.slice(-25) });
+    v.players = S.players.map(p => {
+      const q = Object.assign({}, p);
+      delete q.score;
+      if (p.name !== name && !p.shown) q.hand = p.hand.map(() => -1);
+      q.online = isOnline ? isOnline(p.name) : true;
+      return q;
+    });
+    return v;
+  }
+
+  return { S, addPlayer, startGame, nextHand, restartAll, applyAction, viewFor, indexOf: n => S.players.findIndex(p => p.name === n) };
+}
+
+module.exports = { createGame, best7, handName, START, BB, SB, MAXP };

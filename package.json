@@ -1,0 +1,15 @@
+{
+  "name": "texas-holdem-online",
+  "version": "1.0.0",
+  "description": "中文在线德州扑克（Node.js + WebSocket）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
