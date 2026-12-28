@@ -5,6 +5,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { createGame } = require('./game');
 const { ADMIN_USERNAME, verifyAdminCredentials } = require('./auth');
+const { normalizePlayerName, resolveRoomIdentity, validDeviceId } = require('./identity');
 
 const PORT = process.env.PORT || 3000;
 const TURN_MS = 45000;
@@ -31,13 +32,13 @@ const server = http.createServer((req, res) => {
   if (pathname !== '/') { res.writeHead(404); res.end('not found'); return; }
   fs.readFile(INDEX, (err, data) => {
     if (err) { res.writeHead(500); res.end('server error'); return; }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', 'Pragma': 'no-cache', 'Expires': '0', 'X-App-Version': '3.5.0' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', 'Pragma': 'no-cache', 'Expires': '0', 'X-App-Version': '3.7.0' });
     res.end(data);
   });
 });
 const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
 const rooms = new Map();
-const cleanName = s => String(s || '').replace(/[\s\/\\'"%:<>&]/g, '').slice(0, 8);
+const cleanName = normalizePlayerName;
 const cleanRoom = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const send = (ws, obj) => { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); };
 const err = (ws, msg) => send(ws, { t: 'err', msg });
@@ -128,28 +129,35 @@ wss.on('connection', ws => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
     if (m.t === 'join') {
-      const name = cleanName(m.name), code = cleanRoom(m.room);
-      if (!name || !code) return err(ws, '请填写昵称和房间号。');
-      if (m.create && !verifyAdminCredentials(name, m.adminPassword)) return err(ws, '管理员账号或密码错误，无法创建牌桌。');
-      if (name === ADMIN_USERNAME && !verifyAdminCredentials(name, m.adminPassword)) return err(ws, '管理员账号需要密码验证。');
-      if (m.create && name !== ADMIN_USERNAME) return err(ws, '只有管理员账号可以创建牌桌。');
+      const requestedName = cleanName(m.name), code = cleanRoom(m.room);
+      const deviceId = validDeviceId(m.deviceId);
+      if (!code) return err(ws, '请填写房间号。');
+      if (!deviceId) return err(ws, '设备身份校验失败，请刷新页面后重试。');
+      if (m.create && requestedName !== ADMIN_USERNAME) return err(ws, '只有管理员账号可以创建牌桌。');
+      if (m.create && !verifyAdminCredentials(requestedName, m.adminPassword)) return err(ws, '管理员账号或密码错误，无法创建牌桌。');
+      if (requestedName === ADMIN_USERNAME && !verifyAdminCredentials(requestedName, m.adminPassword)) return err(ws, '管理员账号需要密码验证。');
       let r = rooms.get(code);
       if (m.create) {
-        if (r && r.game.S.host !== name) return err(ws, '这个房间号已被占用，请换一个。');
+        if (r && r.game.S.host !== requestedName) return err(ws, '这个房间号已被占用，请换一个。');
         if (!r) {
-          r = { game: createGame(name), clients: new Map(), offlineTimers: new Map(), chatHistory: [], timer: null, timerFor: -1, deadline: 0, last: Date.now() };
-          rooms.set(code, r); r.game.addPlayer(name);
+          r = { game: createGame(requestedName), clients: new Map(), offlineTimers: new Map(), chatHistory: [], devices: new Map(), nameDevices: new Map(), timer: null, timerFor: -1, deadline: 0, last: Date.now() };
+          rooms.set(code, r); r.game.addPlayer(requestedName);
         }
       } else if (!r) return err(ws, '房间不存在，请检查房间号，或自己创建一个。');
+      const identity = resolveRoomIdentity(r, deviceId, requestedName);
+      if (identity.error) return err(ws, identity.error);
+      const name = identity.name;
       const existing = r.game.S.players.find(p => p.name === name);
       if (!existing && !r.game.addPlayer(name)) return err(ws, '牌桌已满（最多 8 人）。');
+      r.devices.set(deviceId, name);
+      r.nameDevices.set(name, deviceId);
       const old = r.clients.get(name);
       if (old && old !== ws) { old.ctx = null; try { old.close(); } catch (_) {} }
       clearTimeout(r.offlineTimers.get(name)); r.offlineTimers.delete(name);
       r.clients.set(name, ws); ws.ctx = { code, name };
       electHost(r);
       if (existing) existing.pendingRemoval = false;
-      send(ws, { t: 'joined', room: code, name });
+      send(ws, { t: 'joined', room: code, name, deviceId });
       push(r); return;
     }
     if (!ws.ctx) return;

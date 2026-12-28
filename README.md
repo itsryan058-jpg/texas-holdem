@@ -43,3 +43,11 @@ npm start
 - 四个主操作按钮统一为固定文案和固定顺序；非行动玩家看到相同按钮但不可操作。加注输入区保留固定位置并在不可操作时禁用。
 - 桌面/横屏布局为左侧动作记录、中间牌桌、右侧个人手牌；HTML 使用 no-store 响应头，避免旧页面缓存造成版本混用。
 - 页面显示 BUILD 3.5.0，便于核对客户端版本。
+
+
+## V3.7.0
+
+- Player chat is displayed as a moderate-speed, three-lane top-screen barrage; the static chat transcript is hidden while chat input and quick replies remain available.
+- Each browser device receives a persistent per-room identity token. Rejoining with the same token and player ID restores the existing seat; a device cannot switch IDs within the same room, and a player ID cannot be claimed by another device.
+- Player IDs accept only Chinese characters, Latin letters and digits (1–8 characters). Invalid names are assigned the next available `玩家1`, `玩家2`, etc.
+- Increased the wooden table-knock Check sound level.
