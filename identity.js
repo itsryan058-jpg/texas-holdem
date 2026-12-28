@@ -1,9 +1,9 @@
 'use strict';
 
-// Player IDs are deliberately limited to Chinese characters, Latin letters and digits.
+// Player names are independent of the game title and administrator credentials.
+// Accept ordinary Unicode names while removing control characters and limiting length.
 function normalizePlayerName(value) {
-  const name = String(value ?? '');
-  if (!name || name.length > 8 || !/^[A-Za-z0-9\u4e00-\u9fff]+$/.test(name)) return '';
+  const name = Array.from(String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim()).slice(0, 16).join('');
   return name;
 }
 

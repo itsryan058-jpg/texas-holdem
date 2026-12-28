@@ -87,13 +87,13 @@ label{display:block;color:#d5c9a8;font-size:13px;margin:14px 0 6px}input[type=te
       <div class="brand-kicker">PRIVATE POKER CLUB</div>
       <div class="brand-title">寒人德州</div>
       <p class="brand-sub">德州扑克 · 无限注 · 盲注 10 / 20 · 最多 8 人</p>
-      <label for="name">玩家昵称（创建牌桌将使用管理员账号：寒人德州）</label><input type="text" id="name" maxlength="8" autocomplete="off" placeholder="加入牌桌时输入昵称">
+      <label for="name">玩家昵称</label><input type="text" id="name" maxlength="16" autocomplete="off" placeholder="输入你的玩家昵称（最多16个字符）">
       <label for="adminPassword">管理员密码（仅创建牌桌时需要）</label><input type="password" id="adminPassword" autocomplete="current-password" placeholder="创建牌桌请输入管理员密码">
       <label for="room">房间号</label>
       <div class="row"><input class="grow" type="text" id="room" maxlength="8" autocomplete="off" placeholder="输入房间号"><button class="btn" onclick="randRoom()">随机生成</button></div>
       <div class="row" style="margin-top:16px"><button class="btn gold grow" onclick="enter('create')">创建牌桌</button><button class="btn grow" onclick="enter('join')">加入牌桌</button></div>
       <div class="err" id="err"></div>
-      <p class="note">创建房间的人是房主，负责开始游戏和开启下一局。好友输入相同房间号即可加入。同一设备在同一房间使用固定昵称，断线后可用原昵称恢复座位；更换设备请使用新的昵称。</p>
+      <p class="note">创建房间的人是房主，负责开始游戏和开启下一局。好友输入相同房间号即可加入。玩家可自行设置昵称；同一设备在同一房间断线后可用原昵称恢复座位。管理员密码仅用于创建牌桌。</p>
     </div>
   </section>
 
@@ -186,7 +186,7 @@ function deviceIdForRoom(room){
   try{let id=localStorage.getItem(key);if(!/^[a-f0-9]{32,64}$/i.test(id||'')){id=(crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''));localStorage.setItem(key,id)}return id.toLowerCase()}catch(e){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
 }
 
-function connect(first){clearTimeout(retry);const mine=new WebSocket(wsUrl());ws=mine;mine.onopen=()=>{ $('conn').classList.add('hidden');mine.send(JSON.stringify({t:'join',room:creds.room,name:creds.name,deviceId:creds.deviceId,create:first&&creds.create,adminPassword:creds.name==='寒人德州'?creds.adminPassword:undefined}))};mine.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}if(m.t==='err'){if(joined)leave(m.msg);else{$('err').textContent=m.msg;creds=null;mine.close()}}else if(m.t==='joined'){creds.name=m.name;joined=true;$('chatStatus').textContent='已连接';chatItems=[];renderChat();$('err').textContent='';$('entry').classList.add('hidden');$('game').classList.remove('hidden')}else if(m.t==='state'){const next=m.s;reactToState(next);previousState=JSON.parse(JSON.stringify(next));S=next;left=m.left;leftAt=Date.now();$('chatStatus').textContent='所有玩家均可发言';if(Array.isArray(m.chatHistory))mergeChatHistory(m.chatHistory);render()}else if(m.t==='chat')addChatItem(m)};mine.onclose=()=>{if(!creds||mine!==ws)return;if(joined){$('chatStatus').textContent='连接中断，正在重连…';$('conn').classList.remove('hidden');retry=setTimeout(()=>connect(false),1500)}else{$('err').textContent='无法连接服务器，请稍后重试。';creds=null}}}
+function connect(first){clearTimeout(retry);const mine=new WebSocket(wsUrl());ws=mine;mine.onopen=()=>{ $('conn').classList.add('hidden');mine.send(JSON.stringify({t:'join',room:creds.room,name:creds.name,deviceId:creds.deviceId,create:first&&creds.create,adminPassword:first&&creds.create?creds.adminPassword:undefined}))};mine.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}if(m.t==='err'){if(joined)leave(m.msg);else{$('err').textContent=m.msg;creds=null;mine.close()}}else if(m.t==='joined'){creds.name=m.name;joined=true;$('chatStatus').textContent='已连接';chatItems=[];renderChat();$('err').textContent='';$('entry').classList.add('hidden');$('game').classList.remove('hidden')}else if(m.t==='state'){const next=m.s;reactToState(next);previousState=JSON.parse(JSON.stringify(next));S=next;left=m.left;leftAt=Date.now();$('chatStatus').textContent='所有玩家均可发言';if(Array.isArray(m.chatHistory))mergeChatHistory(m.chatHistory);render()}else if(m.t==='chat')addChatItem(m)};mine.onclose=()=>{if(!creds||mine!==ws)return;if(joined){$('chatStatus').textContent='连接中断，正在重连…';$('conn').classList.remove('hidden');retry=setTimeout(()=>connect(false),1500)}else{$('err').textContent='无法连接服务器，请稍后重试。';creds=null}}}
 function reactToState(next){
   if(!previousState){if(next.phase==='playing')sfxDeal();return}
   if(next.handNo>previousState.handNo){sfxDeal();setTimeout(sfxDeal,190)}
@@ -202,7 +202,7 @@ function reactToState(next){
   if(next.phase==='showdown'&&previousState.phase!=='showdown'){sfxPotAward();winSparks()}
 }
 function randRoom(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';const a=new Uint32Array(4);crypto.getRandomValues(a);for(let i=0;i<4;i++)s+=c[a[i]%c.length];$('room').value=s}
-function enter(mode){audioReady();const name=(mode==='create'?'寒人德州':$('name').value),room=$('room').value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!room){$('err').textContent='请填写房间号。';return}if(mode==='create'&&!$('adminPassword').value){$('err').textContent='请输入管理员密码。';return}$('err').textContent='正在连接牌桌…';creds={name,room,deviceId:deviceIdForRoom(room),create:mode==='create',adminPassword:mode==='create'?$('adminPassword').value:''};joined=false;S=null;lastSig='';previousState=null;lastRenderedHandNo=0;lastRenderedBoardCount=0;if(ws){const old=ws;ws=null;old.close()}connect(true)}
+function enter(mode){audioReady();const name=$('name').value.trim(),room=$('room').value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!name){$('err').textContent='请填写玩家昵称。';return}if(!room){$('err').textContent='请填写房间号。';return}if(mode==='create'&&!$('adminPassword').value){$('err').textContent='请输入管理员密码。';return}if(mode==='join')$('adminPassword').value='';$('err').textContent='正在连接牌桌…';creds={name,room,deviceId:deviceIdForRoom(room),create:mode==='create',adminPassword:mode==='create'?$('adminPassword').value:''};joined=false;S=null;lastSig='';previousState=null;lastRenderedHandNo=0;lastRenderedBoardCount=0;if(ws){const old=ws;ws=null;old.close()}connect(true)}
 function leave(msg){if(ws&&ws.readyState===1)send({t:'leave'});creds=null;joined=false;S=null;lastSig='';previousState=null;lastRenderedHandNo=0;lastRenderedBoardCount=0;clearTimeout(retry);if(ws){const old=ws;ws=null;old.close()}$('game').classList.add('hidden');$('entry').classList.remove('hidden');$('err').textContent=typeof msg==='string'?msg:''}
 
 /* Player actions and raise sizing. */

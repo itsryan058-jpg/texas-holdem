@@ -1,7 +1,7 @@
 {
   "name": "texas-holdem-online",
-  "version": "3.7.0",
-  "description": "寒人德州 — top-screen chat barrage, per-device room identity and louder check sound",
+  "version": "3.8.0",
+  "description": "寒人德州 — independent player nicknames and host-only room creation password",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

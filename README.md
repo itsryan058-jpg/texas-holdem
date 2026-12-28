@@ -45,7 +45,7 @@ npm start
 - 页面显示 BUILD 3.5.0，便于核对客户端版本。
 
 
-## V3.7.0
+## V3.8.0
 
 - Player chat is displayed as a moderate-speed, three-lane top-screen barrage; the static chat transcript is hidden while chat input and quick replies remain available.
 - Each browser device receives a persistent per-room identity token. Rejoining with the same token and player ID restores the existing seat; a device cannot switch IDs within the same room, and a player ID cannot be claimed by another device.

@@ -3,10 +3,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { normalizePlayerName, fallbackPlayerName, resolveRoomIdentity, validDeviceId } = require('../identity');
 
-test('player names accept only Chinese, Latin letters and digits', () => {
+test('player names accept arbitrary ordinary Unicode text up to 16 characters', () => {
   assert.equal(normalizePlayerName('Ryan123'), 'Ryan123');
   assert.equal(normalizePlayerName('玩家一号'), '玩家一号');
-  for (const value of ['Ryan🙂', '玩家-1', '玩家 1', '玩家_1', '你好!', '', '123456789']) assert.equal(normalizePlayerName(value), '');
+  assert.equal(normalizePlayerName('玩家🙂-1'), '玩家🙂-1');
+  assert.equal(normalizePlayerName('Ryan Smith'), 'Ryan Smith');
+  assert.equal(normalizePlayerName(''), '');
+  assert.equal(normalizePlayerName('12345678901234567'), '1234567890123456');
 });
 
 test('invalid player names receive the next available numbered fallback', () => {

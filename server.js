@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const { createGame } = require('./game');
-const { ADMIN_USERNAME, verifyAdminCredentials } = require('./auth');
+const { verifyAdminCredentials } = require('./auth');
 const { normalizePlayerName, resolveRoomIdentity, validDeviceId } = require('./identity');
 
 const PORT = process.env.PORT || 3000;
@@ -32,7 +32,7 @@ const server = http.createServer((req, res) => {
   if (pathname !== '/') { res.writeHead(404); res.end('not found'); return; }
   fs.readFile(INDEX, (err, data) => {
     if (err) { res.writeHead(500); res.end('server error'); return; }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', 'Pragma': 'no-cache', 'Expires': '0', 'X-App-Version': '3.7.0' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', 'Pragma': 'no-cache', 'Expires': '0', 'X-App-Version': '3.8.0' });
     res.end(data);
   });
 });
@@ -133,9 +133,8 @@ wss.on('connection', ws => {
       const deviceId = validDeviceId(m.deviceId);
       if (!code) return err(ws, '请填写房间号。');
       if (!deviceId) return err(ws, '设备身份校验失败，请刷新页面后重试。');
-      if (m.create && requestedName !== ADMIN_USERNAME) return err(ws, '只有管理员账号可以创建牌桌。');
-      if (m.create && !verifyAdminCredentials(requestedName, m.adminPassword)) return err(ws, '管理员账号或密码错误，无法创建牌桌。');
-      if (requestedName === ADMIN_USERNAME && !verifyAdminCredentials(requestedName, m.adminPassword)) return err(ws, '管理员账号需要密码验证。');
+      if (!requestedName) return err(ws, '请填写玩家昵称。');
+      if (m.create && !verifyAdminCredentials(m.adminPassword)) return err(ws, '管理员密码错误，无法创建牌桌。');
       let r = rooms.get(code);
       if (m.create) {
         if (r && r.game.S.host !== requestedName) return err(ws, '这个房间号已被占用，请换一个。');
