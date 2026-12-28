@@ -1,7 +1,7 @@
 {
   "name": "texas-holdem-online",
-  "version": "3.1.0",
-  "description": "寒人德州 — compact landscape multiplayer Texas Hold’em",
+  "version": "3.2.0",
+  "description": "寒人德州 — restored hole cards, visible table roles and shared action bubbles",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

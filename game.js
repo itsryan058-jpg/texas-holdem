@@ -65,7 +65,7 @@ function mkPlayer(name) {
 function createGame(hostName) {
   const S = {
     host: hostName, phase: 'lobby', handNo: 0, dealer: -1, sb: -1, bb: -1, turn: -1, turnId: 0,
-    stage: 'lobby', board: [], deck: [], currentBet: 0, minRaise: BB, players: [], log: [], result: [], winner: ''
+    stage: 'lobby', board: [], deck: [], currentBet: 0, minRaise: BB, players: [], log: [], result: [], winner: '', lastAction: null
   };
 
   const log = s => { S.log.push(s); if (S.log.length > 40) S.log.shift(); };
@@ -109,7 +109,7 @@ function createGame(hostName) {
       log(`游戏结束，${S.winner || '无人'} 获得全部筹码`);
       return;
     }
-    S.handNo++; S.phase = 'playing'; S.stage = 'preflop'; S.board = [];
+    S.handNo++; S.phase = 'playing'; S.stage = 'preflop'; S.board = []; S.lastAction = null;
     S.deck = shuffle([...Array(52).keys()]);
     S.dealer = nextFrom(S.dealer, p => p.inHand);
     for (let r = 0; r < 2; r++) ps.forEach(p => { if (p.inHand) p.hand.push(S.deck.pop()); });
@@ -214,10 +214,13 @@ function createGame(hostName) {
   function applyAction(i, type, amount) {
     const ps = S.players, p = ps[i];
     if (!p || S.phase !== 'playing' || S.turn !== i) return false;
+    let actionKind = '';
     if (type === 'fold') {
+      actionKind = 'fold';
       p.folded = true; log(`${p.name} 弃牌`);
     } else if (type === 'call') {
       const need = Math.min(S.currentBet - p.bet, p.chips);
+      actionKind = need === 0 ? 'check' : 'call';
       pay(p, need); p.acted = true;
       log(need === 0 ? `${p.name} 过牌` : `${p.name} 跟注 ${need}${p.allIn ? '（全下）' : ''}`);
     } else if (type === 'raise' || type === 'allin') {
@@ -228,16 +231,20 @@ function createGame(hostName) {
       if (type === 'raise' && to < maxTo && to < S.currentBet + S.minRaise) return false;
       if (to <= S.currentBet) {
         const need = Math.min(S.currentBet - p.bet, p.chips);
+        actionKind = need === 0 ? 'check' : 'call';
         pay(p, need); p.acted = true;
         log(need === 0 ? `${p.name} 过牌` : `${p.name} 跟注 ${need}${p.allIn ? '（全下）' : ''}`);
       } else {
         const diff = to - S.currentBet, first = S.currentBet === 0;
+        actionKind = type === 'allin' ? 'allin' : (first ? 'bet' : 'raise');
         pay(p, to - p.bet);
         if (diff >= S.minRaise) { S.minRaise = diff; ps.forEach((q, j) => { if (j !== i) q.acted = false; }); }
         S.currentBet = to; p.acted = true;
         log(`${p.name} ${first ? '下注' : '加注到'} ${to}${p.allIn ? '（全下）' : ''}`);
       }
     } else return false;
+    const labels = { fold: 'FOLD', allin: 'ALL IN', raise: 'RAISE', bet: 'BET', call: 'CALL', check: 'CHECK' };
+    S.lastAction = { id: Date.now(), handNo: S.handNo, player: p.name, type: actionKind, label: labels[actionKind] || actionKind.toUpperCase() };
     proceed();
     return true;
   }

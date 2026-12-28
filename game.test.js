@@ -66,3 +66,40 @@ test('players receive stable room IDs that are included in their private state v
   assert.equal(g.viewFor('A').players[0].pid, firstId);
   assert.equal(g.S.players[0].pid, firstId);
 });
+
+
+test('each player sees their own two hole cards while opponents stay hidden', () => {
+  const g = createGame('A');
+  g.addPlayer('A'); g.addPlayer('B');
+  g.startGame();
+  const a = g.viewFor('A').players.find(p => p.name === 'A');
+  const b = g.viewFor('A').players.find(p => p.name === 'B');
+  assert.equal(a.hand.length, 2);
+  assert.ok(a.hand.every(c => Number.isInteger(c) && c >= 0 && c < 52));
+  assert.equal(b.hand.length, 2);
+  assert.ok(b.hand.every(c => c === -1));
+});
+
+test('the latest player action is included in the shared game state', () => {
+  const g = createGame('A');
+  g.addPlayer('A'); g.addPlayer('B');
+  g.startGame();
+  const actor = g.S.turn;
+  const actorName = g.S.players[actor].name;
+  assert.equal(g.applyAction(actor, 'call'), true);
+  assert.equal(g.S.lastAction.player, actorName);
+  assert.ok(['CALL', 'CHECK'].includes(g.S.lastAction.label));
+  assert.equal(g.viewFor('B').lastAction.player, actorName);
+});
+
+test('dealer, small blind and big blind positions are shared in game state', () => {
+  const g = createGame('A');
+  g.addPlayer('A'); g.addPlayer('B'); g.addPlayer('C');
+  g.startGame();
+  assert.notEqual(g.S.dealer, -1);
+  assert.notEqual(g.S.sb, -1);
+  assert.notEqual(g.S.bb, -1);
+  assert.equal(g.viewFor('A').dealer, g.S.dealer);
+  assert.equal(g.viewFor('B').sb, g.S.sb);
+  assert.equal(g.viewFor('C').bb, g.S.bb);
+});
