@@ -68,6 +68,19 @@ test('players receive stable room IDs that are included in their private state v
 });
 
 
+test('each private state identifies the receiving player by stable pid', () => {
+  const g = createGame('A');
+  g.addPlayer('A'); g.addPlayer('B');
+  g.startGame();
+  const a = g.viewFor('A');
+  const b = g.viewFor('B');
+  assert.equal(a.selfPid, g.S.players.find(p => p.name === 'A').pid);
+  assert.equal(b.selfPid, g.S.players.find(p => p.name === 'B').pid);
+  assert.notEqual(a.selfPid, b.selfPid);
+  assert.ok(a.players.find(p => p.pid === a.selfPid).hand.every(c => c >= 0));
+  assert.ok(b.players.find(p => p.pid === b.selfPid).hand.every(c => c >= 0));
+});
+
 test('each player sees their own two hole cards while opponents stay hidden', () => {
   const g = createGame('A');
   g.addPlayer('A'); g.addPlayer('B');

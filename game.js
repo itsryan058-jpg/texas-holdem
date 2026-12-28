@@ -260,7 +260,8 @@ function createGame(hostName) {
 
   // 返回某位玩家可见的状态：别人的手牌（未摊牌时）、牌堆都不会下发
   function viewFor(name, isOnline) {
-    const v = Object.assign({}, S, { deck: undefined, log: S.log.slice(-25) });
+    const ownPlayer = S.players.find(p => p.name === name);
+    const v = Object.assign({}, S, { deck: undefined, log: S.log.slice(-40), selfPid: ownPlayer ? ownPlayer.pid : null });
     v.players = S.players.map(p => {
       const q = Object.assign({}, p);
       delete q.score;
