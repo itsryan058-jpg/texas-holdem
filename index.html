@@ -58,6 +58,25 @@ label{display:block;color:#d5c9a8;font-size:13px;margin:14px 0 6px}input[type=te
 .rotate-hint{display:none}
 @media (orientation:portrait) and (max-width:700px){.rotate-hint{display:grid;position:fixed;inset:0;z-index:99;place-content:center;gap:12px;text-align:center;padding:30px;background:radial-gradient(ellipse at center,#1b392b,#06110c);color:#f4e6c4}.rotate-hint .rotate-icon{font-size:44px;animation:rotatePhone 2s ease-in-out infinite}.rotate-hint strong{font-size:18px}.rotate-hint span{font-size:12px;color:#c5b895}@keyframes rotatePhone{0%,100%{transform:rotate(0)}50%{transform:rotate(90deg)}}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+/* V3.6.0: fixed side panels, three-line action history, individually sized controls */
+.game-layout{grid-template-columns:190px minmax(0,1fr) 190px;gap:12px;min-height:clamp(260px,57vh,570px);align-items:center}
+.game-layout>.side-panel{width:190px;height:clamp(260px,57vh,570px);min-height:0;max-height:570px;overflow:hidden}
+.game-layout>.side-panel:first-child{display:flex;flex-direction:column}
+.game-layout>.side-panel:last-child{display:flex;flex-direction:column;align-items:stretch}
+.logbox{flex:0 0 156px;width:100%;height:156px;min-height:156px;max-height:156px;overflow:hidden}
+.logbox div{min-height:42px;max-height:52px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.side-hand{flex:1;min-height:0;align-content:center;overflow:hidden}
+.side-hand .card{width:58px;height:82px;font-size:24px}
+.actions{display:flex;flex-direction:column;align-items:center;gap:8px}
+.actions-grid{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;width:100%}
+.actions-grid .btn{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:76px;height:76px;padding:8px;border-radius:13px}
+.actions-grid .action-fold,.actions-grid .action-allin{width:88px}
+.actions-grid .action-call,.actions-grid .action-raise{width:132px}
+.actions-grid .btn span{font-size:15px;line-height:1.2}
+.actions-grid .btn small{font-size:9px;letter-spacing:.04em}
+@media (min-width:821px){.game-layout{grid-template-columns:190px minmax(360px,1fr) 190px}.game-layout>.side-panel{height:clamp(260px,57vh,570px);min-height:0}}
+@media (max-width:820px){.game-layout{grid-template-columns:minmax(0,1fr);gap:7px;min-height:0}.game-layout>.side-panel{width:100%;height:112px;min-height:112px;max-height:112px}.game-layout>.side-panel:first-child{order:2}.game-layout>.table-wrap{order:1}.game-layout>.side-panel:last-child{order:0}.logbox{flex:1;width:100%;height:66px;min-height:66px;max-height:66px}.side-hand{min-height:0}.side-hand .card{width:40px;height:56px;font-size:16px}.actions-grid{gap:8px}.actions-grid .action-fold,.actions-grid .action-allin{width:76px}.actions-grid .action-call,.actions-grid .action-raise{width:112px}.actions-grid .btn{height:68px;min-height:68px}}
+@media (max-width:390px){.actions-grid{gap:6px}.actions-grid .action-fold,.actions-grid .action-allin{width:68px}.actions-grid .action-call,.actions-grid .action-raise{width:102px}.actions-grid .btn{height:64px;min-height:64px}.actions-grid .btn span{font-size:13px}}
 </style>
 </head>
 <body>
@@ -80,7 +99,7 @@ label{display:block;color:#d5c9a8;font-size:13px;margin:14px 0 6px}input[type=te
   <main id="game" class="hidden">
     <div class="conn hidden" id="conn">连接中断，正在重新连接…</div>
     <header class="topbar">
-      <div class="roomline" id="roomInfo"></div><span class="build-tag">BUILD 3.5.0</span>
+      <div class="roomline" id="roomInfo"></div><span class="build-tag">BUILD 3.6.0</span>
       <div class="top-actions"><button class="btn small" onclick="shareRoom()">邀请链接</button><button class="btn small" id="soundToggle" onclick="toggleSound()">音效 ON</button><input class="sound-vol" id="soundVolume" type="range" min="0" max="100" value="55" aria-label="音量" oninput="setVolume(this.value)"><button class="btn small" onclick="leave()">退出</button></div>
     </header>
     <div class="rotate-hint"><div class="rotate-icon">📱</div><strong>请将 iPhone 横屏</strong><span>STAR TABLE 为横屏德州扑克桌设计</span></div>
@@ -199,7 +218,7 @@ function render(){if(!S||!creds)return;const newHand=S.handNo>lastRenderedHandNo
   $('board').innerHTML=Array.from({length:5},(_,i)=>S.board[i]!==undefined?cardHtml(S.board[i],i*100,i>=priorBoardCount):'<div class="card slot"></div>').join('');
   const seatStart=mi>=0?mi:0,order=ps.map((_,j)=>ps[(seatStart+j)%ps.length]),pos=POS[ps.length]||POS[8];$('seats').innerHTML=order.map((p,relative)=>{const i=ps.indexOf(p),xy=pos[relative]||[50,50],cls=['seat'];if(i===mi)cls.push('me');if(playing&&S.turn===i)cls.push('turn');if((!p.inHand&&S.phase!=='lobby')||p.folded)cls.push('dim');const roles=[];if(i===S.dealer)roles.push(['D','dealer']);if(i===S.sb)roles.push(['SB','sb']);if(i===S.bb)roles.push(['BB','bb']);const action=S.lastAction&&S.lastAction.player===p.name&&S.lastAction.handNo===S.handNo?`<div class=\"action-bubble\">${esc(S.lastAction.label)}</div>`:'';return`<div class=\"${cls.join(' ')}\" data-player=\"${esc(p.name)}\" style=\"left:${xy[0]}%;top:${xy[1]}%\">${action}<div class=\"seat-head\"><div class=\"seat-name\">${esc(p.name)}${i===mi?' · YOU':''}${p.name===S.host?' ★':''}</div>${roles.map(([label,kind])=>`<span class=\"role-chip ${kind}\">${label}</span>`).join('')}</div><div class=\"seat-meta\">${p.chips.toLocaleString()} 筹码</div></div>`}).join('');
   const rEl=$('result');if(S.phase==='showdown'&&S.result.length){rEl.classList.remove('hidden');rEl.innerHTML=S.result.map(l=>`<div class="win">${esc(l)}</div>`).join('')}else if(S.phase==='over'){rEl.classList.remove('hidden');rEl.innerHTML=`<div class="win">游戏结束，${esc(S.winner)} 获得全部筹码</div>`}else rEl.classList.add('hidden');
-  renderPrivateHand(me);renderActions(me,mi);renderHostbar(isHost);$('quickReplies').innerHTML=QUICK.map((q,i)=>`<button class="btn ghost small" data-quick="${i}">${esc(q)}</button>`).join('');$('quickReplies').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>sendChat(QUICK[Number(b.dataset.quick)])));renderChat();$('log').innerHTML=S.log.slice().reverse().map(l=>`<div>${esc(l)}</div>`).join('');lastRenderedHandNo=S.handNo;lastRenderedBoardCount=S.board.length;tickCd()}
+  renderPrivateHand(me);renderActions(me,mi);renderHostbar(isHost);$('quickReplies').innerHTML=QUICK.map((q,i)=>`<button class="btn ghost small" data-quick="${i}">${esc(q)}</button>`).join('');$('quickReplies').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>sendChat(QUICK[Number(b.dataset.quick)])));renderChat();$('log').innerHTML=S.log.slice(-3).reverse().map(l=>`<div>${esc(l)}</div>`).join('');lastRenderedHandNo=S.handNo;lastRenderedBoardCount=S.board.length;tickCd()}
 function renderPrivateHand(me){const el=$('privateHand');if(!el)return;if(!me||!Array.isArray(me.hand)||me.hand.length!==2||me.hand.some(c=>!Number.isInteger(c)||c<0)){el.innerHTML='<div class="side-hand-empty">'+(S.phase==='lobby'?'开局后将在这里显示你的两张底牌':'正在等待你的手牌…')+'</div>';return}const rank=me.inHand&&!me.folded&&S.board.length>=3?handName(best7([...me.hand,...S.board])):'';el.innerHTML=me.hand.map((c,k)=>cardHtml(c,k*70,false)).join('')+(rank?`<div class="side-rank">当前牌型：${esc(rank)}</div>`:'')}
 function renderActions(me,mi){
   const el=$('actions');
@@ -213,7 +232,7 @@ function renderActions(me,mi){
   const raiseDisabled=active&&canRaise?'':'disabled';
   const minValue=active?minTo:0,maxValue=active?maxTo:0,value=active?raiseTo:0;
   el.innerHTML=`<div class="action-status">${status}${active?`　需跟注 ${toCall}`:''} <span class="note" id="cd"></span></div>
-  <div class="actions-grid">
+  <div class="actions-grid" aria-label="玩家操作按钮">
     <button class="btn action-fold" ${disabled} onclick="act('fold')"><span>弃牌</span><small>FOLD</small></button>
     <button class="btn action-call" ${disabled} onclick="act('call')"><span>过牌 / 跟注</span><small>CHECK / CALL</small></button>
     <button class="btn action-raise" ${raiseDisabled} onclick="act('raise')"><span>下注 / 加注</span><small>BET / RAISE</small></button>

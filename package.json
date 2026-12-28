@@ -1,7 +1,7 @@
 {
   "name": "texas-holdem-online",
-  "version": "3.5.0",
-  "description": "寒人德州 — restored hole cards, visible table roles and shared action bubbles",
+  "version": "3.6.0",
+  "description": "寒人德州 — fixed side panels, rolling three-action history and individually sized controls",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
