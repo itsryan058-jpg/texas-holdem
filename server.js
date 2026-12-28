@@ -31,7 +31,7 @@ const server = http.createServer((req, res) => {
   if (pathname !== '/') { res.writeHead(404); res.end('not found'); return; }
   fs.readFile(INDEX, (err, data) => {
     if (err) { res.writeHead(500); res.end('server error'); return; }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', 'Pragma': 'no-cache', 'Expires': '0', 'X-App-Version': '3.5.0' });
     res.end(data);
   });
 });
@@ -47,7 +47,9 @@ function broadcast(r) {
   const left = r.deadline ? Math.max(0, Math.ceil((r.deadline - Date.now()) / 1000)) : 0;
   const online = n => r.clients.has(n);
   for (const [name, ws] of r.clients) {
-    send(ws, { t: 'state', s: r.game.viewFor(name, online), left, chatHistory: r.chatHistory });
+    const player = r.game.S.players.find(p => p.name === name);
+    const state = player ? r.game.viewForPid(player.pid, online) : r.game.viewFor(name, online);
+    send(ws, { t: 'state', s: state, left, chatHistory: r.chatHistory });
   }
 }
 function broadcastChat(r, code, item) {

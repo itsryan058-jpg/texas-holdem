@@ -116,3 +116,20 @@ test('dealer, small blind and big blind positions are shared in game state', () 
   assert.equal(g.viewFor('B').sb, g.S.sb);
   assert.equal(g.viewFor('C').bb, g.S.bb);
 });
+
+
+test('pid-scoped views deliver each player their own cards and mask every opponent', () => {
+  const g = createGame('Host');
+  g.addPlayer('Host'); g.addPlayer('Guest'); g.addPlayer('Third');
+  assert.equal(g.startGame(), true);
+  for (const player of g.S.players) {
+    const view = g.viewForPid(player.pid);
+    assert.equal(view.selfPid, player.pid);
+    const own = view.players.find(p => p.pid === player.pid);
+    assert.equal(own.hand.length, 2);
+    assert.ok(own.hand.every(c => Number.isInteger(c) && c >= 0));
+    for (const other of view.players.filter(p => p.pid !== player.pid)) {
+      assert.ok(other.hand.every(c => c === -1));
+    }
+  }
+});

@@ -258,21 +258,25 @@ function createGame(hostName) {
     return true;
   }
 
-  // 返回某位玩家可见的状态：别人的手牌（未摊牌时）、牌堆都不会下发
-  function viewFor(name, isOnline) {
-    const ownPlayer = S.players.find(p => p.name === name);
+  // 每个连接以不可变 pid 标识本人；仅本人收到真实底牌，其他玩家仍然脱敏。
+  function viewForPid(selfPid, isOnline) {
+    const ownPlayer = S.players.find(p => p.pid === selfPid);
     const v = Object.assign({}, S, { deck: undefined, log: S.log.slice(-40), selfPid: ownPlayer ? ownPlayer.pid : null });
     v.players = S.players.map(p => {
       const q = Object.assign({}, p);
       delete q.score;
-      if (p.name !== name && !p.shown) q.hand = p.hand.map(() => -1);
+      if (p.pid !== selfPid && !p.shown) q.hand = p.hand.map(() => -1);
       q.online = isOnline ? isOnline(p.name) : true;
       return q;
     });
     return v;
   }
+  function viewFor(name, isOnline) {
+    const ownPlayer = S.players.find(p => p.name === name);
+    return viewForPid(ownPlayer ? ownPlayer.pid : null, isOnline);
+  }
 
-  return { S, addPlayer, removePlayer, startGame, nextHand, restartAll, applyAction, viewFor, indexOf: n => S.players.findIndex(p => p.name === n) };
+  return { S, addPlayer, removePlayer, startGame, nextHand, restartAll, applyAction, viewFor, viewForPid, indexOf: n => S.players.findIndex(p => p.name === n) };
 }
 
 module.exports = { createGame, best7, handName, START, BB, SB, MAXP };
