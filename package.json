@@ -1,7 +1,7 @@
 {
   "name": "texas-holdem-online",
-  "version": "3.0.0",
-  "description": "STAR TABLE — 横屏赌场风格多人德州扑克",
+  "version": "3.1.0",
+  "description": "寒人德州 — compact landscape multiplayer Texas Hold’em",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

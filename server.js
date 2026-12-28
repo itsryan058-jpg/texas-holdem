@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const { createGame } = require('./game');
+const { ADMIN_USERNAME, verifyAdminCredentials } = require('./auth');
 
 const PORT = process.env.PORT || 3000;
 const TURN_MS = 45000;
@@ -127,6 +128,9 @@ wss.on('connection', ws => {
     if (m.t === 'join') {
       const name = cleanName(m.name), code = cleanRoom(m.room);
       if (!name || !code) return err(ws, '请填写昵称和房间号。');
+      if (m.create && !verifyAdminCredentials(name, m.adminPassword)) return err(ws, '管理员账号或密码错误，无法创建牌桌。');
+      if (name === ADMIN_USERNAME && !verifyAdminCredentials(name, m.adminPassword)) return err(ws, '管理员账号需要密码验证。');
+      if (m.create && name !== ADMIN_USERNAME) return err(ws, '只有管理员账号可以创建牌桌。');
       let r = rooms.get(code);
       if (m.create) {
         if (r && r.game.S.host !== name) return err(ws, '这个房间号已被占用，请换一个。');
