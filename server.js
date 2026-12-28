@@ -11,8 +11,23 @@ const ROOM_IDLE_MS = 60 * 60 * 1000;
 const RECONNECT_GRACE_MS = 2 * 60 * 1000;
 const CHAT_HISTORY_LIMIT = 50;
 const INDEX = path.join(__dirname, 'index.html');
+const ASSET_DIR = path.join(__dirname, 'assets');
+const MIME = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const server = http.createServer((req, res) => {
-  if (req.url === '/healthz') { res.writeHead(200); res.end('ok'); return; }
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (pathname === '/healthz') { res.writeHead(200); res.end('ok'); return; }
+  if (pathname.startsWith('/assets/')) {
+    const name = path.basename(pathname);
+    const file = path.join(ASSET_DIR, name);
+    if (file !== path.join(ASSET_DIR, pathname.slice('/assets/'.length))) { res.writeHead(400); res.end('bad request'); return; }
+    fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404); res.end('not found'); return; }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'public, max-age=86400' });
+      res.end(data);
+    });
+    return;
+  }
+  if (pathname !== '/') { res.writeHead(404); res.end('not found'); return; }
   fs.readFile(INDEX, (err, data) => {
     if (err) { res.writeHead(500); res.end('server error'); return; }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });

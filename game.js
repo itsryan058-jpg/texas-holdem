@@ -59,7 +59,7 @@ function best7(cs) {
 function handName(s) { return (s[0] === 8 && s[1] === 14) ? '皇家同花顺' : HAND_NAMES[s[0]]; }
 
 function mkPlayer(name) {
-  return { name, chips: START, hand: [], folded: false, allIn: false, bet: 0, totalBet: 0, acted: false, inHand: false, shown: false, won: 0, desc: '' };
+  return { name, pid: crypto.randomBytes(3).toString('hex').toUpperCase(), chips: START, hand: [], folded: false, allIn: false, bet: 0, totalBet: 0, acted: false, inHand: false, shown: false, won: 0, desc: '' };
 }
 
 function createGame(hostName) {

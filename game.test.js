@@ -53,3 +53,16 @@ test('short stacks cannot pay more than their remaining chips for blinds', () =>
   assert.ok(g.S.players.every(p => p.chips >= 0));
   assert.ok(g.S.players.every(p => p.totalBet <= (p.name === 'A' ? 5 : 100)));
 });
+
+
+test('players receive stable room IDs that are included in their private state view', () => {
+  const g = createGame('A');
+  g.addPlayer('A');
+  g.addPlayer('B');
+  const a = g.S.players[0];
+  const firstId = a.pid;
+  assert.match(firstId, /^[A-F0-9]{6}$/);
+  assert.notEqual(firstId, g.S.players[1].pid);
+  assert.equal(g.viewFor('A').players[0].pid, firstId);
+  assert.equal(g.S.players[0].pid, firstId);
+});
